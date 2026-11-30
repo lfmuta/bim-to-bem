@@ -14,6 +14,7 @@ paf_modifier.py e glazing_modifier_test.py não foram atualizados: são versões
 
 - reference_construction_utils.py: Novo módulo auxiliar usado por wall_modifier, roof_modifier e floor_modifier: monta as construções da Tabela A.9 mantendo a absortância interna do modelo real e espelha a construção nos pares de superfícies entre zonas.
 - school_calendar.py: Novo módulo auxiliar usado por 04_schedules_enricher e 06_ideal_loads_assigner: calcula o calendário escolar de 200 dias (férias, feriados nacionais e móveis) e aplica os dias sem aula às rotinas, fixando o ano de simulação em 2023.
+- ground_domain.py: Novo módulo auxiliar usado por energyplus_runner: acrescenta ao IDF o solo por diferenças finitas (Site:GroundTemperature:Undisturbed:FiniteDifference e Site:GroundDomain:Slab, parâmetros do 04_UNIVERSITY.idf) e liga a ele os pisos com condição de contorno Ground.
 - app_inic.py: Novo: aplicativo Streamlit (upload do gbXML e do EPW, geração dos modelos real e de referência, simulação, classificação e downloads).
 
 ## 03_loads_enricher.py
@@ -5471,4 +5472,46 @@ Depois (linha 259)
 
 ```python
         print("Usage: python script.py [osm_input osm_output [heating] [all_weekdays]] or run without arguments for GUI")
+```
+
+## energyplus_runner.py (solo por diferenças finitas)
+
+Motivo:
+
+- O contato dos pisos com o solo passa a usar o modelo de diferenças finitas do EnergyPlus (Site:GroundDomain:Slab), com os mesmos parâmetros do modelo de referência 04_UNIVERSITY.idf. Antes, os pisos com condição de contorno Ground usavam a temperatura do solo padrão do EnergyPlus, constante no ano.
+- O OpenStudio não tem esses objetos, então eles entram no IDF depois da tradução, pelo novo módulo ground_domain.py.
+- energyplus_from_openstudio: o app no Windows passa a traduzir o modelo como no servidor e a rodar o EnergyPlus instalado com o OpenStudio CLI, para que o IDF com o solo seja o mesmo nos dois caminhos.
+
+Antes: nada (inserido após a linha 9)
+
+Depois (linha 10)
+
+```python
+from ground_domain import apply_slab_ground_domain
+```
+
+---
+
+Antes: nada (inserido após a linha 64)
+
+Depois (linhas 67 a 73)
+
+```python
+def energyplus_from_openstudio(cli_path):
+    """Returns the EnergyPlus executable installed with the OpenStudio CLI, or an empty string."""
+    folder = Path(cli_path).resolve().parent.parent / "EnergyPlus"
+    for name in ("energyplus.exe", "energyplus"):
+        if (folder / name).is_file():
+            return str(folder / name)
+    return ""
+```
+
+---
+
+Antes: nada (inserido após a linha 86)
+
+Depois (linha 98)
+
+```python
+    apply_slab_ground_domain(workspace)
 ```

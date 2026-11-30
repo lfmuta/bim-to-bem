@@ -507,15 +507,14 @@ def prepare_simulation(osm_path, epw_path, sim_dir, engine):
     sim_dir.mkdir(parents=True, exist_ok=True)
     model_path = sim_dir / osm_path.name
     step12.save_model_as_integrated(model, model_path)
-    if engine == "cli":
-        return step12.prepare_workflow_osw_integrated(model_path=model_path, epw_path=epw_path)
+    # Both engines translate here, so objects OpenStudio lacks (slab ground domain) can be added to the IDF
     return energyplus_runner.translate_to_idf(model_path, epw_path, sim_dir / "run")
 
 
 def start_simulation(engine, executable, job, epw_path):
-    """Starts one simulation, with the OpenStudio CLI (job is an OSW file) or directly in EnergyPlus (job is an IDF file)."""
+    """Starts EnergyPlus on the IDF; with the OpenStudio CLI, uses the EnergyPlus installed with it."""
     if engine == "cli":
-        return subprocess.Popen([executable, "run", "-w", str(job)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        executable = energyplus_runner.energyplus_from_openstudio(executable)
     return energyplus_runner.start_simulation(executable, job, epw_path, Path(job).parent)
 
 

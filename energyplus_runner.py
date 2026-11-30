@@ -7,6 +7,8 @@ from pathlib import Path
 
 import openstudio
 
+from ground_domain import apply_slab_ground_domain
+
 ENERGYPLUS_VERSION = "24.2.0"
 ENERGYPLUS_URL = ("https://github.com/NREL/EnergyPlus/releases/download/v24.2.0a/"
                   "EnergyPlus-24.2.0-94a887817b-Linux-Ubuntu22.04-x86_64.tar.gz")
@@ -62,6 +64,15 @@ def install_energyplus(cache_dir=DEFAULT_CACHE_DIR):
     return str(executable)
 
 
+def energyplus_from_openstudio(cli_path):
+    """Returns the EnergyPlus executable installed with the OpenStudio CLI, or an empty string."""
+    folder = Path(cli_path).resolve().parent.parent / "EnergyPlus"
+    for name in ("energyplus.exe", "energyplus"):
+        if (folder / name).is_file():
+            return str(folder / name)
+    return ""
+
+
 def energyplus_version(executable):
     try:
         result = subprocess.run([executable, "--version"], capture_output=True, text=True, timeout=60)
@@ -84,6 +95,7 @@ def translate_to_idf(osm_path, epw_path, run_dir):
     errors = [str(message.logMessage()) for message in translator.errors()]
     if errors:
         raise RuntimeError("Translation errors:\n" + "\n".join(errors))
+    apply_slab_ground_domain(workspace)
     idf_path = run_dir / "in.idf"
     workspace.save(openstudio.path(str(idf_path)), True)
     return idf_path
