@@ -7,9 +7,10 @@ import logging
 from tkinter import Tk, filedialog
 
 from spacetype_utils import get_space_type_label
+from school_calendar import apply_school_calendar
 
 class IdealLoadsAssigner:
-    def __init__(self, heating_enabled=False):
+    def __init__(self, heating_enabled=False, school_calendar=True):
         logging.basicConfig(
             filename="set_ideal_loads.log",
             filemode="a",
@@ -21,6 +22,8 @@ class IdealLoadsAssigner:
         self.heating_setpoint = 21.0  # °C
         self.cooling_setpoint = 24.0  # °C
         self.heating_enabled = heating_enabled
+        # Air conditioning off on vacations and holidays, as the occupancy schedule of script 04
+        self.school_calendar = school_calendar
 
     def get_on_off_schedule_type_limits(self, model):
         """Get or create On/Off schedule type limits."""
@@ -77,6 +80,9 @@ class IdealLoadsAssigner:
         weekend_day = weekend_rule.daySchedule()
         weekend_day.setName("Weekend Off")
         weekend_day.addValue(openstudio.Time(0, 24, 0, 0), 0.0)  # Always OFF
+
+        if self.school_calendar:
+            apply_school_calendar(model, schedule)
 
         logging.info("Created INI-C HVAC operating schedule (09:00-17:00 weekdays)")
         return schedule
@@ -233,11 +239,12 @@ class IdealLoadsAssigner:
 
 def main():
     args = sys.argv[1:]
-    heating_enabled = len(args) == 3 and args[2].lower() in ("heating", "1", "true", "yes")
-    assigner = IdealLoadsAssigner(heating_enabled=heating_enabled)
+    options = {arg.lower() for arg in args[2:]}
+    heating_enabled = bool(options & {"heating", "1", "true", "yes"})
+    assigner = IdealLoadsAssigner(heating_enabled=heating_enabled, school_calendar="all_weekdays" not in options)
 
-    if len(args) in (2, 3):
-        # Automated mode: osm input, osm output
+    if len(args) in (2, 3, 4):
+        # Automated mode: osm input, osm output, optional heating and all_weekdays
         success = assigner.run_automated(args[0], args[1])
         if success:
             print(args[1])  # Output path for script chaining
@@ -249,7 +256,7 @@ def main():
         sys.exit(0 if success else 1)
 
     else:
-        print("Usage: python script.py [osm_input osm_output [heating]] or run without arguments for GUI")
+        print("Usage: python script.py [osm_input osm_output [heating] [all_weekdays]] or run without arguments for GUI")
         print()
         print("Only APP-type spaces/zones receive Ideal Loads Air System and thermostats.")
         print("Heating is only enabled when the project has a heating system (third argument 'heating').")

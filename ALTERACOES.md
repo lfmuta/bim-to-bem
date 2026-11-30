@@ -13,6 +13,7 @@ paf_modifier.py e glazing_modifier_test.py não foram atualizados: são versões
 ## Arquivos novos
 
 - reference_construction_utils.py: Novo módulo auxiliar usado por wall_modifier, roof_modifier e floor_modifier: monta as construções da Tabela A.9 mantendo a absortância interna do modelo real e espelha a construção nos pares de superfícies entre zonas.
+- school_calendar.py: Novo módulo auxiliar usado por 04_schedules_enricher e 06_ideal_loads_assigner: calcula o calendário escolar de 200 dias (férias, feriados nacionais e móveis) e aplica os dias sem aula às rotinas, fixando o ano de simulação em 2023.
 - app_inic.py: Novo: aplicativo Streamlit (upload do gbXML e do EPW, geração dos modelos real e de referência, simulação, classificação e downloads).
 
 ## 03_loads_enricher.py
@@ -5277,4 +5278,197 @@ Depois (linha 246)
 
 ```python
         print("This script applies outdoor air to APP spaces and crack infiltration (flow coefficients, INI-C Table C.3) to all spaces.")
+```
+
+## 04_schedules_enricher.py (calendário escolar)
+
+Motivo:
+
+- Calendário escolar como padrão (parâmetro school_calendar, verdadeiro por padrão, sem opção visível no app): 200 dias de aula por ano, como na Tabela A.2 para edificações educacionais, com férias do fim de dezembro até a segunda segunda-feira de fevereiro, duas semanas em julho, feriados nacionais, Carnaval, Sexta-feira Santa e Corpus Christi. O cálculo do calendário está no novo módulo school_calendar.py, que também fixa o ano de simulação em 2023.
+- A rotina de pessoas, iluminação e equipamentos fica desligada nas férias e feriados. Com school_calendar=False, ou all_weekdays na linha de comando, volta a valer todos os dias úteis (260 dias, Nota Técnica 02).
+- Linha de comando: terceiro argumento opcional all_weekdays para usar todos os dias úteis.
+
+Antes: nada (inserido após a linha 8)
+
+Depois (linhas 9 a 10)
+
+```python
+from school_calendar import apply_school_calendar
+
+```
+
+---
+
+Antes (linha 10)
+
+```python
+    def __init__(self):
+```
+
+Depois (linha 12)
+
+```python
+    def __init__(self, school_calendar=True):
+```
+
+---
+
+Antes: nada (inserido após a linha 17)
+
+Depois (linhas 20 a 21)
+
+```python
+        # Off on vacations and holidays (200 days of classes); False keeps every weekday (260 days)
+        self.school_calendar = school_calendar
+```
+
+---
+
+Antes: nada (inserido após a linha 99)
+
+Depois (linha 104)
+
+```python
+            school_days = apply_school_calendar(model, standard_schedule) if self.school_calendar else None
+```
+
+---
+
+Antes: nada (inserido após a linha 158)
+
+Depois (linhas 164 a 165)
+
+```python
+            if school_days:
+                print(f"School calendar: {school_days} days of classes (vacations and holidays off)")
+```
+
+---
+
+Antes (linhas 238 a 243)
+
+```python
+def main():
+    enricher = ScheduleEnricher()
+    args = sys.argv[1:]
+    
+    if len(args) == 2:
+        # Automated mode: osm input, osm output
+```
+
+Depois (linhas 245 a 250)
+
+```python
+def main():
+    args = sys.argv[1:]
+    enricher = ScheduleEnricher(school_calendar=not (len(args) == 3 and args[2].lower() == "all_weekdays"))
+    
+    if len(args) in (2, 3):
+        # Automated mode: osm input, osm output, optional all_weekdays (every weekday instead of the school calendar)
+```
+
+---
+
+Antes (linha 255)
+
+```python
+        print("Usage: python script.py [osm_input osm_output] or run without arguments for GUI")
+```
+
+Depois (linha 262)
+
+```python
+        print("Usage: python script.py [osm_input osm_output [all_weekdays]] or run without arguments for GUI")
+```
+
+## 06_ideal_loads_assigner.py (calendário escolar)
+
+Motivo:
+
+- Calendário escolar como padrão (parâmetro school_calendar, verdadeiro por padrão, sem opção visível no app): 200 dias de aula por ano, como na Tabela A.2 para edificações educacionais, com férias do fim de dezembro até a segunda segunda-feira de fevereiro, duas semanas em julho, feriados nacionais, Carnaval, Sexta-feira Santa e Corpus Christi. O cálculo do calendário está no novo módulo school_calendar.py, que também fixa o ano de simulação em 2023.
+- A rotina de funcionamento do sistema ideal segue o mesmo calendário da rotina de ocupação do script 04.
+- Linha de comando: argumentos opcionais heating e all_weekdays, em qualquer ordem.
+
+Antes: nada (inserido após a linha 9)
+
+Depois (linha 10)
+
+```python
+from school_calendar import apply_school_calendar
+```
+
+---
+
+Antes (linha 12)
+
+```python
+    def __init__(self, heating_enabled=False):
+```
+
+Depois (linha 13)
+
+```python
+    def __init__(self, heating_enabled=False, school_calendar=True):
+```
+
+---
+
+Antes: nada (inserido após a linha 23)
+
+Depois (linhas 25 a 26)
+
+```python
+        # Air conditioning off on vacations and holidays, as the occupancy schedule of script 04
+        self.school_calendar = school_calendar
+```
+
+---
+
+Antes: nada (inserido após a linha 80)
+
+Depois (linhas 84 a 86)
+
+```python
+        if self.school_calendar:
+            apply_school_calendar(model, schedule)
+
+```
+
+---
+
+Antes (linhas 235 a 240)
+
+```python
+    args = sys.argv[1:]
+    heating_enabled = len(args) == 3 and args[2].lower() in ("heating", "1", "true", "yes")
+    assigner = IdealLoadsAssigner(heating_enabled=heating_enabled)
+
+    if len(args) in (2, 3):
+        # Automated mode: osm input, osm output
+```
+
+Depois (linhas 241 a 247)
+
+```python
+    args = sys.argv[1:]
+    options = {arg.lower() for arg in args[2:]}
+    heating_enabled = bool(options & {"heating", "1", "true", "yes"})
+    assigner = IdealLoadsAssigner(heating_enabled=heating_enabled, school_calendar="all_weekdays" not in options)
+
+    if len(args) in (2, 3, 4):
+        # Automated mode: osm input, osm output, optional heating and all_weekdays
+```
+
+---
+
+Antes (linha 252)
+
+```python
+        print("Usage: python script.py [osm_input osm_output [heating]] or run without arguments for GUI")
+```
+
+Depois (linha 259)
+
+```python
+        print("Usage: python script.py [osm_input osm_output [heating] [all_weekdays]] or run without arguments for GUI")
 ```
