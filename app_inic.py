@@ -78,6 +78,7 @@ skylight_remover = importlib.import_module("skylight_remover")
 shade_remover = importlib.import_module("shade_remover")
 lighting_modifier = importlib.import_module("lighting_modifier")
 spacetype_utils = importlib.import_module("spacetype_utils")
+school_calendar = importlib.import_module("school_calendar")
 
 REFERENCE_DPI = 15.5
 CEER_REFERENCE = 3.24
@@ -305,7 +306,8 @@ def inspect_gbxml(gbxml_path):
     return pd.DataFrame(rows, columns=["name", "space_type", "label", "lpd"])
 
 
-def build_real_model(gbxml_path, work_dir, area_per_person, lighting_mode, dpi_value, oa_person, oa_area, heating):
+def build_real_model(gbxml_path, work_dir, area_per_person, lighting_mode, dpi_value, oa_person, oa_area, heating,
+                     calendar_year=None):
     base = work_dir / "real"
     base.mkdir(parents=True, exist_ok=True)
     corrected = base / "gbxml_corrigido.xml"
@@ -314,13 +316,13 @@ def build_real_model(gbxml_path, work_dir, area_per_person, lighting_mode, dpi_v
     run_step("01 Conversão gbXML para OSM", step01.GBXMLConverter().run_automated, str(corrected), str(paths[0]))
     run_step("02 Limpeza de schedules", step02.OSMCleaner().run_automated, str(paths[0]), str(paths[1]))
     run_step("03 Cargas internas", step03.OSMEnricher(area_per_person, lighting_mode, dpi_value).run_automated, str(corrected), str(paths[1]), str(paths[2]))
-    run_step("04 Rotinas de uso e calor metabólico", step04.ScheduleEnricher().run_automated, str(paths[2]), str(paths[3]))
+    run_step("04 Rotinas de uso e calor metabólico", step04.ScheduleEnricher(calendar_year=calendar_year).run_automated, str(paths[2]), str(paths[3]))
     run_step("07 Plenum fora da área total", step07.PlenumFloorAreaDisabler().run_automated, str(paths[3]), str(paths[4]))
     run_step("08 Renomeação de elementos", step08.ModelRenamer().run_automated, str(paths[4]), str(paths[5]))
     run_step("09 Condições de contorno", step09.OSMSurfacePropertySetter().run_automated, str(paths[5]), str(paths[6]))
     run_step("10 Fronteiras de ar e integração de zonas", step10.OSMAirBoundarySetter().run_automated, str(paths[6]), str(paths[7]))
     run_step("05 Ar externo e infiltração por frestas", step05.AirflowAssigner(oa_person, oa_area).run_automated, str(paths[7]), str(paths[8]))
-    run_step("06 Sistema ideal e termostato", step06.IdealLoadsAssigner(heating).run_automated, str(paths[8]), str(paths[9]))
+    run_step("06 Sistema ideal e termostato", step06.IdealLoadsAssigner(heating, calendar_year=calendar_year).run_automated, str(paths[8]), str(paths[9]))
     final = base / "modelo_real.osm"
     shutil.copy(paths[9], final)
     return final
@@ -882,7 +884,8 @@ def main():
         st.session_state["log"] = []
         with st.spinner(t("Processando etapas 00 a 10...")):
             real_osm = build_real_model(gbxml_path, work_dir, area_per_person, lighting_mode, dpi_value,
-                                        oa_person / 1000.0, oa_area / 1000.0, heating)
+                                        oa_person / 1000.0, oa_area / 1000.0, heating,
+                                        school_calendar.weather_file_year(epw_file.getvalue()))
         st.session_state["real_osm"] = real_osm
         st.session_state["geometry"] = model_geometry(real_osm)
         st.session_state["missing_enclosure"] = spaces_missing_enclosure(real_osm)

@@ -9,7 +9,7 @@ from tkinter import Tk, filedialog
 from school_calendar import apply_school_calendar
 
 class ScheduleEnricher:
-    def __init__(self, school_calendar=True):
+    def __init__(self, school_calendar=True, calendar_year=None):
         logging.basicConfig(
             filename="assign_schedules.log",
             filemode="a",
@@ -19,6 +19,8 @@ class ScheduleEnricher:
         self.metabolic_rate = 180.0
         # Off on vacations and holidays (200 days of classes); False keeps every weekday (260 days)
         self.school_calendar = school_calendar
+        # Year of the weather file, so the weekdays and the movable holidays match the simulation
+        self.calendar_year = calendar_year
     
     def create_ini_c_schedule(self, model, schedule_name="INI-C Standard Schedule"):
         """Create INI-C compliant schedule: 100% from 9:00-17:00 weekdays, 0% weekends."""
@@ -101,7 +103,7 @@ class ScheduleEnricher:
             # Create standard schedules
             standard_schedule = self.create_ini_c_schedule(model, "INI-C Standard Schedule")
             activity_schedule = self.create_activity_schedule(model, "INI-C Activity Schedule")
-            school_days = apply_school_calendar(model, standard_schedule) if self.school_calendar else None
+            school_days = apply_school_calendar(model, standard_schedule, self.calendar_year) if self.school_calendar else None
             
             all_spaces = model.getSpaces()
             if len(all_spaces) == 0:
@@ -244,10 +246,12 @@ class ScheduleEnricher:
 
 def main():
     args = sys.argv[1:]
-    enricher = ScheduleEnricher(school_calendar=not (len(args) == 3 and args[2].lower() == "all_weekdays"))
+    options = [arg.lower() for arg in args[2:]]
+    years = [int(option[5:]) for option in options if option.startswith("year=") and option[5:].isdigit()]
+    enricher = ScheduleEnricher(school_calendar="all_weekdays" not in options, calendar_year=years[0] if years else None)
     
-    if len(args) in (2, 3):
-        # Automated mode: osm input, osm output, optional all_weekdays (every weekday instead of the school calendar)
+    if len(args) in (2, 3, 4):
+        # Automated mode: osm input, osm output, optional all_weekdays (every weekday instead of the school calendar) and year=YYYY
         success = enricher.run_automated(args[0], args[1])
         if success:
             print(args[1])  # Output path for script chaining
@@ -259,7 +263,7 @@ def main():
         sys.exit(0 if success else 1)
     
     else:
-        print("Usage: python script.py [osm_input osm_output [all_weekdays]] or run without arguments for GUI")
+        print("Usage: python script.py [osm_input osm_output [all_weekdays] [year=YYYY]] or run without arguments for GUI")
         print()
         print("This script applies INI-C compliant schedules:")
         print("- Occupancy/Equipment/Lighting: 100% from 09:00-17:00 weekdays, 0% weekends")

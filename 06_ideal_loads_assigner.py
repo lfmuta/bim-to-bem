@@ -10,7 +10,7 @@ from spacetype_utils import get_space_type_label
 from school_calendar import apply_school_calendar
 
 class IdealLoadsAssigner:
-    def __init__(self, heating_enabled=False, school_calendar=True):
+    def __init__(self, heating_enabled=False, school_calendar=True, calendar_year=None):
         logging.basicConfig(
             filename="set_ideal_loads.log",
             filemode="a",
@@ -24,6 +24,7 @@ class IdealLoadsAssigner:
         self.heating_enabled = heating_enabled
         # Air conditioning off on vacations and holidays, as the occupancy schedule of script 04
         self.school_calendar = school_calendar
+        self.calendar_year = calendar_year
 
     def get_on_off_schedule_type_limits(self, model):
         """Get or create On/Off schedule type limits."""
@@ -82,7 +83,7 @@ class IdealLoadsAssigner:
         weekend_day.addValue(openstudio.Time(0, 24, 0, 0), 0.0)  # Always OFF
 
         if self.school_calendar:
-            apply_school_calendar(model, schedule)
+            apply_school_calendar(model, schedule, self.calendar_year)
 
         logging.info("Created INI-C HVAC operating schedule (09:00-17:00 weekdays)")
         return schedule
@@ -241,10 +242,12 @@ def main():
     args = sys.argv[1:]
     options = {arg.lower() for arg in args[2:]}
     heating_enabled = bool(options & {"heating", "1", "true", "yes"})
-    assigner = IdealLoadsAssigner(heating_enabled=heating_enabled, school_calendar="all_weekdays" not in options)
+    years = [int(option[5:]) for option in options if option.startswith("year=") and option[5:].isdigit()]
+    assigner = IdealLoadsAssigner(heating_enabled=heating_enabled, school_calendar="all_weekdays" not in options,
+                                  calendar_year=years[0] if years else None)
 
-    if len(args) in (2, 3, 4):
-        # Automated mode: osm input, osm output, optional heating and all_weekdays
+    if len(args) in (2, 3, 4, 5):
+        # Automated mode: osm input, osm output, optional heating, all_weekdays and year=YYYY
         success = assigner.run_automated(args[0], args[1])
         if success:
             print(args[1])  # Output path for script chaining
@@ -256,7 +259,7 @@ def main():
         sys.exit(0 if success else 1)
 
     else:
-        print("Usage: python script.py [osm_input osm_output [heating] [all_weekdays]] or run without arguments for GUI")
+        print("Usage: python script.py [osm_input osm_output [heating] [all_weekdays] [year=YYYY]] or run without arguments for GUI")
         print()
         print("Only APP-type spaces/zones receive Ideal Loads Air System and thermostats.")
         print("Heating is only enabled when the project has a heating system (third argument 'heating').")

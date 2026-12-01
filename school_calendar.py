@@ -6,11 +6,12 @@ vacation from late December until the second Monday of February and two weeks in
 second Monday of July. The start of the December vacation is set so that the year has exactly 200 days of
 classes.
 
-The simulation year is fixed so that the weekdays and the movable holidays match the calendar whatever the
-weather file is.
+The simulation year is the year of the first record of the weather file (for example 2055 in a 2050s scenario
+file), so that the weekdays and the movable holidays match the calendar. Without a weather file, 2023 is used.
 """
 import logging
 from datetime import date, timedelta
+from pathlib import Path
 
 import openstudio
 
@@ -85,11 +86,23 @@ def _off_rule(ruleset, name):
     return rule
 
 
-def apply_school_calendar(model, ruleset):
+def weather_file_year(epw, default=CALENDAR_YEAR):
+    """Year of the first data record of an EPW file (path or bytes), or the default when it cannot be read."""
+    try:
+        data = Path(epw).read_bytes() if isinstance(epw, (str, Path)) else bytes(epw)
+        first_record = data.decode("latin-1").splitlines()[8]
+        year = int(first_record.split(",")[0])
+        return year if 1900 <= year <= 2200 else default
+    except (OSError, IndexError, ValueError):
+        return default
+
+
+def apply_school_calendar(model, ruleset, year=None):
     """Turns the ruleset off on vacations and holidays and fixes the simulation year. Returns the days of classes."""
+    year = year or CALENDAR_YEAR
     year_description = model.getYearDescription()
-    year_description.setCalendarYear(CALENDAR_YEAR)
-    vacations, term_holidays, days = school_calendar(CALENDAR_YEAR)
+    year_description.setCalendarYear(year)
+    vacations, term_holidays, days = school_calendar(year)
     name = ruleset.nameString()
     for start, end in vacations:
         rule = _off_rule(ruleset, f"{name} - Vacation {start:%d/%m} to {end:%d/%m}")
@@ -99,6 +112,6 @@ def apply_school_calendar(model, ruleset):
         rule = _off_rule(ruleset, f"{name} - Holidays")
         for day in term_holidays:
             rule.addSpecificDate(year_description.makeDate(openstudio.MonthOfYear(day.month), day.day))
-    logging.info(f"School calendar {CALENDAR_YEAR} applied to '{name}': {days} days of classes, vacations "
+    logging.info(f"School calendar {year} applied to '{name}': {days} days of classes, vacations "
                  + ", ".join(f"{start:%d/%m}-{end:%d/%m}" for start, end in vacations))
     return days

@@ -13,7 +13,7 @@ paf_modifier.py e glazing_modifier_test.py não foram atualizados: são versões
 ## Arquivos novos
 
 - reference_construction_utils.py: Novo módulo auxiliar usado por wall_modifier, roof_modifier e floor_modifier: monta as construções da Tabela A.9 mantendo a absortância interna do modelo real e espelha a construção nos pares de superfícies entre zonas.
-- school_calendar.py: Novo módulo auxiliar usado por 04_schedules_enricher e 06_ideal_loads_assigner: calcula o calendário escolar de 200 dias (férias, feriados nacionais e móveis) e aplica os dias sem aula às rotinas, fixando o ano de simulação em 2023.
+- school_calendar.py: Novo módulo auxiliar usado por 04_schedules_enricher e 06_ideal_loads_assigner: calcula o calendário escolar de 200 dias (férias, feriados nacionais e móveis) e aplica os dias sem aula às rotinas, fixando o ano de simulação no ano do arquivo climático (2023 quando não informado).
 - ground_domain.py: Novo módulo auxiliar usado por energyplus_runner: acrescenta ao IDF o solo por diferenças finitas (Site:GroundTemperature:Undisturbed:FiniteDifference e Site:GroundDomain:Slab, parâmetros do 04_UNIVERSITY.idf) e liga a ele os pisos com condição de contorno Ground.
 - app_inic.py: Novo: aplicativo Streamlit (upload do gbXML e do EPW, geração dos modelos real e de referência, simulação, classificação e downloads).
 
@@ -5514,4 +5514,164 @@ Depois (linha 98)
 
 ```python
     apply_slab_ground_domain(workspace)
+```
+
+## 04_schedules_enricher.py (ano do calendário escolar)
+
+Motivo:
+
+- O ano do calendário escolar passa a ser o do arquivo climático (ano do primeiro registro do EPW, por exemplo 2055 no arquivo de cenário 2050), em vez de 2023 fixo, para que os dias da semana e os feriados móveis correspondam ao ano simulado. O app lê o ano do EPW e passa para os scripts; sem ano informado, continua 2023.
+- Linha de comando: argumento opcional year=AAAA.
+
+Antes (linha 12)
+
+```python
+    def __init__(self, school_calendar=True):
+```
+
+Depois (linha 12)
+
+```python
+    def __init__(self, school_calendar=True, calendar_year=None):
+```
+
+---
+
+Antes: nada (inserido após a linha 21)
+
+Depois (linhas 22 a 23)
+
+```python
+        # Year of the weather file, so the weekdays and the movable holidays match the simulation
+        self.calendar_year = calendar_year
+```
+
+---
+
+Antes (linha 104)
+
+```python
+            school_days = apply_school_calendar(model, standard_schedule) if self.school_calendar else None
+```
+
+Depois (linha 106)
+
+```python
+            school_days = apply_school_calendar(model, standard_schedule, self.calendar_year) if self.school_calendar else None
+```
+
+---
+
+Antes (linhas 247 a 250)
+
+```python
+    enricher = ScheduleEnricher(school_calendar=not (len(args) == 3 and args[2].lower() == "all_weekdays"))
+    
+    if len(args) in (2, 3):
+        # Automated mode: osm input, osm output, optional all_weekdays (every weekday instead of the school calendar)
+```
+
+Depois (linhas 249 a 254)
+
+```python
+    options = [arg.lower() for arg in args[2:]]
+    years = [int(option[5:]) for option in options if option.startswith("year=") and option[5:].isdigit()]
+    enricher = ScheduleEnricher(school_calendar="all_weekdays" not in options, calendar_year=years[0] if years else None)
+    
+    if len(args) in (2, 3, 4):
+        # Automated mode: osm input, osm output, optional all_weekdays (every weekday instead of the school calendar) and year=YYYY
+```
+
+---
+
+Antes (linha 262)
+
+```python
+        print("Usage: python script.py [osm_input osm_output [all_weekdays]] or run without arguments for GUI")
+```
+
+Depois (linha 266)
+
+```python
+        print("Usage: python script.py [osm_input osm_output [all_weekdays] [year=YYYY]] or run without arguments for GUI")
+```
+
+
+## 06_ideal_loads_assigner.py (ano do calendário escolar)
+
+Motivo:
+
+- O ano do calendário escolar passa a ser o do arquivo climático (ano do primeiro registro do EPW, por exemplo 2055 no arquivo de cenário 2050), em vez de 2023 fixo, para que os dias da semana e os feriados móveis correspondam ao ano simulado. O app lê o ano do EPW e passa para os scripts; sem ano informado, continua 2023.
+- Linha de comando: argumento opcional year=AAAA.
+
+Antes (linha 13)
+
+```python
+    def __init__(self, heating_enabled=False, school_calendar=True):
+```
+
+Depois (linha 13)
+
+```python
+    def __init__(self, heating_enabled=False, school_calendar=True, calendar_year=None):
+```
+
+---
+
+Antes: nada (inserido após a linha 26)
+
+Depois (linha 27)
+
+```python
+        self.calendar_year = calendar_year
+```
+
+---
+
+Antes (linha 85)
+
+```python
+            apply_school_calendar(model, schedule)
+```
+
+Depois (linha 86)
+
+```python
+            apply_school_calendar(model, schedule, self.calendar_year)
+```
+
+---
+
+Antes (linhas 244 a 247)
+
+```python
+    assigner = IdealLoadsAssigner(heating_enabled=heating_enabled, school_calendar="all_weekdays" not in options)
+
+    if len(args) in (2, 3, 4):
+        # Automated mode: osm input, osm output, optional heating and all_weekdays
+```
+
+Depois (linhas 245 a 250)
+
+```python
+    years = [int(option[5:]) for option in options if option.startswith("year=") and option[5:].isdigit()]
+    assigner = IdealLoadsAssigner(heating_enabled=heating_enabled, school_calendar="all_weekdays" not in options,
+                                  calendar_year=years[0] if years else None)
+
+    if len(args) in (2, 3, 4, 5):
+        # Automated mode: osm input, osm output, optional heating, all_weekdays and year=YYYY
+```
+
+---
+
+Antes (linha 259)
+
+```python
+        print("Usage: python script.py [osm_input osm_output [heating] [all_weekdays]] or run without arguments for GUI")
+```
+
+Depois (linha 262)
+
+```python
+        print("Usage: python script.py [osm_input osm_output [heating] [all_weekdays] [year=YYYY]] or run without arguments for GUI")
 ```
